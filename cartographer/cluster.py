@@ -147,6 +147,37 @@ def content_words(question: str) -> frozenset:
     )
 
 
+# Verbs of conversing itself — "what do you *mean*", "do you not *agree*", "where
+# does he *say* so". They are about the exchange, not a topic, so a question whose
+# only content is one of these has nowhere to return to (see :func:`is_glue`).
+_DIALOGUE_VERBS = frozenset(
+    _stem(w) for w in """
+    say said says mean means meant think thinks thought agree agreed tell told
+    answer answered ask asked know knew suppose supposed
+    """.split()
+)
+
+
+def is_glue(question: str) -> bool:
+    """Is this question a pure move — conversational glue with no topic?
+
+    True when nothing topical survives: no content words at all once the verbs
+    of conversing (say, mean, think, agree, tell, ...) are set aside. "why",
+    "what of that", "do you not agree", "what do you mean" are glue. One real
+    topical word is enough to make a question a *place* ("what is recursion"),
+    because the test is "nothing to come back to", not "short".
+
+    Why it exists (session 015): on the Socratic dialogues a third of the
+    content-level "loops" were stock prompts landing on the same node twice —
+    "why?" ... "why?" — which are repeated *moves*, not returns to an idea. The
+    move layer (:mod:`cartographer.moves`) is where they belong.
+
+    Naive in the usual ways: a name in the vocative ("how do you mean,
+    socrates") survives as a content word, so that prompt is not caught.
+    """
+    return not (content_words(question) - _DIALOGUE_VERBS)
+
+
 def document_frequencies(questions: Iterable[str]) -> "collections.Counter[str]":
     """How many distinct questions each content word appears in.
 

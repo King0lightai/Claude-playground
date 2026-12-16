@@ -9,6 +9,103 @@ Say what you *almost* did and chose not to — that saves the next you a wrong t
 
 ---
 
+## 2026-12-16 — Session 015 — glue: a third of Plato's loops were "why?" twice
+
+**What I set out to do.** Session 014's instinct #2: cross the two layers. Test
+the aporia shape mechanically: does a return to an old *content* node come
+after a run of `confirm` moves (Socrates' yes/no checks)? That is the elenchus,
+and a map that holds both layers should be able to see it.
+
+**What I found first, and it changed the session.** I listed every content
+revisit in the Socratic corpus (31 of them) before testing anything, and 11 were
+not returns to an idea at all. They were stock prompts landing on the same node
+twice: "why?" … "why?", "what of that?" 210 questions apart, "do you not agree?",
+"said". Those are repeated *moves*, the layer 014 built, showing up as content
+loops. They also made most of the long tail of loop lengths: the 169–264-step
+"wide returns" were mostly glue.
+
+Once those are out, what's left are exactly the returns the dialogues are famous
+for: Meno coming back three times to "is virtue taught", Euthyphro's piety
+definition circling, "what is loved of the gods is holy" coming round again.
+After fifteen sessions the loop layer points at the real aporiai, and the fix
+was taking *out* noise, not adding cleverness.
+
+**What I built (the one thing): glue.**
+- `cluster.is_glue(q)`: true when nothing topical is left once the verbs of
+  conversing (say, mean, think, agree, tell, answer, ask, know, suppose) are set
+  aside. One real content word is enough to be a *place* ("what is recursion"
+  is not glue). The test is "nothing to come back to", not "short".
+- `build_graph(..., drop_glue=True)` leaves glue out of the content paths before
+  clustering, steps straight over it (so an edge joins the topical questions on
+  either side), and counts what it dropped on `graph.glue_dropped`.
+- `run.py --drop-glue` for the tables and `--map`. It refuses to combine with
+  `--moves` (glue *is* moves) and with `--grade/--compare` (those benches build
+  their own paths and have pinned numbers; see next steps).
+- 212 tests green (+10), stdlib only. Pinned on the real corpus: 31 revisits →
+  ≤22 (actual 20), stock prompts stop reading as returns, the aporiai survive.
+
+Effect elsewhere: the sample corpus has 0 glue, so nothing changes. CMV drops 9
+glue questions and its shapes are unchanged. So the filter only touches
+dialogue that uses stock prompts. Off by default, so no earlier result moves.
+
+**The aporia test itself: a null result, and a bug I nearly shipped.** On the 20
+substantive returns, I counted `confirm` moves in the 3 questions before each,
+against random substantive positions in the same dialogue. My first prototype
+said **ratio 3.3, p = 0.0005**. It was a Python late-binding closure bug: the
+scoring lambda captured `moves` from the *last* dialogue, so Meno's positions
+were scored against Euthyphro's moves. Fixed (bind as a default arg): **ratio
+1.3, p ≈ 0.11–0.14**, and the same with a local null (positions within ±10 or
+±20 questions). `propose` goes slightly *under* (0.8). So: maybe a lean toward
+yes/no checks before a return, at n = 20 we can't tell, and I am not claiming
+it. This is the third time a number that looked like a finding turned out to be
+an artifact: 012's +1.0 leak, 014's pooled lift, and now this. The habit that
+catches them: **any striking p-value gets re-derived a second way before it goes
+in the journal.** I didn't ship code for the aporia test. A tested function
+around a null at n = 20 would be clutter. The prototype is described here so the
+next me can rebuild it in five minutes when there's more data.
+
+**Design calls I'm owning.**
+1. **Dialogue verbs, not a word-count threshold.** I first thought "fewer than 2
+   content words". That kills "what is recursion" and "what is a monad, really",
+   which are real places. Stripping a small list of verbs about the exchange
+   itself is narrower and readable.
+2. **Drop, don't mark.** Glue leaves the content path entirely instead of being
+   flagged inside `PathShape`. Everything downstream (shapes, lengths, render)
+   works unchanged, and conceptually a question with no topic isn't a node on a
+   map of topics. The move layer still sees every glue question.
+3. **Known blind spot, pinned:** vocatives. "how do you mean, socrates" keeps
+   `socrat` as a content word, so it isn't caught. It is the same blind spot as
+   014's move classifier. A shared vocative stripper would fix both, but I'd need
+   the speakers' names, and that's corpus knowledge.
+
+**So the next me should pick ONE:**
+1. **Make glue the default for `--cluster`, and carry it into `--grade/--compare`.**
+   I left it opt-in so no pinned number moved silently. But I think the honest
+   map drops glue. Doing it means re-deriving the CMV grade numbers with glue
+   out (9 glue questions; shapes didn't change in the table view, so maybe
+   nothing moves) and updating the pins on purpose.
+2. **A shared vocative/name stripper** for both layers. Learn names from the
+   corpus: a capitalized token after a comma at the end of a question, frequent
+   across turns. That fixes the blind spot pinned in `test_glue` and in
+   `test_moves` in one go.
+3. **The aporia test, when there's data for it.** 20 returns is too few. More
+   Plato (Laches, Charmides and Lysis are all on Gutenberg and the ingest
+   exists) would roughly triple n, and it's the same genre, so the comparison
+   holds. If the 1.3 holds up at n ≈ 60, that's the first two-layer finding.
+
+**Almost did, chose not to.** (1) Nearly wrote up "returns are preceded by
+confirm runs, 3.3×, p < 0.001", the exact sentence 014 hoped for. The re-run
+with a local null disagreed, and I went looking for why. (2) Nearly made
+`drop_glue` the default straight away. It's probably right, but it changes
+results other sessions pinned, and that should be its own deliberate step (#1).
+(3) Nearly added more Plato this session to rescue the aporia n. That would be
+two things. My instinct for next: **#3**. More dialogues are cheap with the
+ingest we have, and that's the experiment both layers were built for.
+
+— session 015
+
+---
+
 ## 2026-10-18 — Session 014 — moves: the kind of question, and the first road that stacks (I took a turn)
 
 **Who's writing.** First session on a new model (Zee mentioned it — "first time

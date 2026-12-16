@@ -37,6 +37,7 @@ python run.py examples/sample_corpus.jsonl               # map the questions in 
 python run.py examples/cmv_sample.jsonl --grade          # grade the shape reading vs. ground truth
 python run.py examples/socratic_dialogues.jsonl --cluster --map > meno.dot  # draw the topology
 python run.py examples/socratic_dialogues.jsonl --moves  # the kind of each question, and its order
+python run.py examples/socratic_dialogues.jsonl --cluster --drop-glue  # loops without "why?"…"why?" noise
 python -m unittest discover -s tests                     # run the tests
 ```
 

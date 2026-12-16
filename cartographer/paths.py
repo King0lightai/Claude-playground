@@ -15,7 +15,7 @@ next big step and lives in a future session. See JOURNAL.md.
 
 import collections
 
-from .cluster import DEFAULT_THRESHOLD, cluster_questions
+from .cluster import DEFAULT_THRESHOLD, cluster_questions, is_glue
 from .corpus import conversation_texts
 from .extract import extract_questions
 
@@ -62,6 +62,9 @@ class PathGraph:
         # Set when the graph was built with node-merging; None otherwise. Lets
         # callers ask which phrasings folded into a node (see cluster.Clustering).
         self.clustering = None
+        # How many glue questions (pure moves, see cluster.is_glue) were left out
+        # of the paths when built with drop_glue=True; 0 otherwise.
+        self.glue_dropped = 0
 
     def add_path(self, path: list[str]) -> None:
         """Fold one path into the graph."""
@@ -112,6 +115,7 @@ def build_graph(
     *,
     cluster: bool = False,
     threshold: float = DEFAULT_THRESHOLD,
+    drop_glue: bool = False,
 ) -> PathGraph:
     """Build a :class:`PathGraph` from a list of conversation dicts.
 
@@ -123,10 +127,22 @@ def build_graph(
     :class:`~cartographer.cluster.Clustering` is stored on ``graph.clustering``.
     Merging is what lets edges start to stack — the first time the map shows
     weather instead of a scatter of count-1 roads.
+
+    With ``drop_glue=True``, questions with no topic at all ("why", "what of
+    that", "do you not agree" — see :func:`cartographer.cluster.is_glue`) are
+    left out of the content paths before anything else happens, and their
+    number is kept on ``graph.glue_dropped``. They are moves, not places: kept
+    in, two "why?"s land on one node and read as a loop when nothing was
+    returned to. The path then steps straight over them, so an edge joins the
+    two topical questions either side of the glue.
     """
     raw_paths = [conversation_path(conversation) for conversation in conversations]
 
     graph = PathGraph()
+    if drop_glue:
+        kept = [[q for q in path if not is_glue(q)] for path in raw_paths]
+        graph.glue_dropped = sum(len(a) - len(b) for a, b in zip(raw_paths, kept))
+        raw_paths = kept
     if cluster:
         counts = collections.Counter(q for path in raw_paths for q in path)
         clustering = cluster_questions(counts, threshold)
