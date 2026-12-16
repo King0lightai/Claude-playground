@@ -153,9 +153,19 @@ def content_words(question: str) -> frozenset:
 _DIALOGUE_VERBS = frozenset(
     _stem(w) for w in """
     say said says mean means meant think thinks thought agree agreed tell told
-    answer answered ask asked know knew suppose supposed
+    answer answered ask asked know knew suppose supposed understand follow
+    true right now
     """.split()
 )
+# The last line above is assent ("is not that *true*", "am i not *right*") and
+# the "now" of "do you *now* understand": words that check the exchange, not a
+# topic. "true" and "right" can be topical ("what is right action"), but then
+# another content word carries the question and it isn't glue anyway.
+
+# A single word set off by a comma at either end — "what is it, nicias", "how
+# do you mean, socrates", "socrates, what is colour" — is almost always a
+# vocative (or an interjection). Names aren't topics.
+_EDGE_VOCATIVE = re.compile(r"^\s*[\w']+\s*,|,\s*[\w']+\s*[?.!]?\s*$")
 
 
 def is_glue(question: str) -> bool:
@@ -172,10 +182,13 @@ def is_glue(question: str) -> bool:
     "why?" ... "why?" — which are repeated *moves*, not returns to an idea. The
     move layer (:mod:`cartographer.moves`) is where they belong.
 
-    Naive in the usual ways: a name in the vocative ("how do you mean,
-    socrates") survives as a content word, so that prompt is not caught.
+    Vocatives at either edge ("how do you mean, socrates", "what is it,
+    nicias") are set aside before looking, since a name is not a topic. Naive
+    in the usual ways: a vocative mid-sentence ("tell me, socrates, why")
+    still counts as content, and a real one-word topic after a comma
+    ("what about the other one, courage") is thrown away with the names.
     """
-    return not (content_words(question) - _DIALOGUE_VERBS)
+    return not (content_words(_EDGE_VOCATIVE.sub(" ", question)) - _DIALOGUE_VERBS)
 
 
 def document_frequencies(questions: Iterable[str]) -> "collections.Counter[str]":

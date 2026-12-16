@@ -38,6 +38,7 @@ python run.py examples/cmv_sample.jsonl --grade          # grade the shape readi
 python run.py examples/socratic_dialogues.jsonl --cluster --map > meno.dot  # draw the topology
 python run.py examples/socratic_dialogues.jsonl --moves  # the kind of each question, and its order
 python run.py examples/socratic_dialogues.jsonl --cluster --drop-glue  # loops without "why?"…"why?" noise
+python run.py examples/plato_five.jsonl --cluster --drop-glue  # + Laches, Charmides, Lysis (narrated)
 python -m unittest discover -s tests                     # run the tests
 ```
 

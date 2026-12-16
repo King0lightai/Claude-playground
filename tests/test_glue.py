@@ -28,10 +28,22 @@ class TestIsGlue(unittest.TestCase):
             with self.subTest(q=q):
                 self.assertFalse(is_glue(q))
 
-    def test_known_blind_spot_vocative_reads_as_content(self):
-        # A name in the vocative ("..., socrates") survives as a content word,
-        # so this pure prompt is not caught. Pinned so a fix is noticed.
-        self.assertFalse(is_glue("how do you mean, socrates"))
+    def test_vocatives_at_the_edges_are_not_topics(self):
+        for q in ("how do you mean, socrates", "what is it, nicias", "socrates, why"):
+            with self.subTest(q=q):
+                self.assertTrue(is_glue(q))
+        # ...but the topic next to the name still counts.
+        self.assertFalse(is_glue("socrates, what is colour"))
+
+    def test_assent_checks_are_glue(self):
+        for q in ("is not that true", "am i not right", "do you now understand what i mean",
+                  "is it not so"):
+            with self.subTest(q=q):
+                self.assertTrue(is_glue(q))
+
+    def test_known_blind_spot_mid_sentence_vocative(self):
+        # A name in the middle survives as a content word. Pinned so a fix is noticed.
+        self.assertFalse(is_glue("tell me, socrates, why"))
 
 
 class TestDropGlue(unittest.TestCase):
@@ -92,6 +104,15 @@ class TestSocraticGlue(unittest.TestCase):
         survivors = self.revisited(self.dropped)
         self.assertIn("is virtue taught or not", survivors)
         self.assertIn("what is piety, and what is impiety", survivors)
+
+
+class TestFiveDialogues(unittest.TestCase):
+    def test_lysis_keeps_returning_to_its_question(self):
+        convos = load_jsonl("examples/plato_five.jsonl")
+        report = shape_graph(build_graph(convos, cluster=True, drop_glue=True))
+        lysis = report.shapes[[c["id"] for c in convos].index("lysis")]
+        returns = [node for _, node in lysis.revisits]
+        self.assertGreaterEqual(returns.count("can he who is not loved be a friend"), 3)
 
 
 if __name__ == "__main__":

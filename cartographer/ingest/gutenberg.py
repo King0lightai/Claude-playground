@@ -32,6 +32,13 @@ Rebuild the committed corpus from the committed raw texts (no network needed)::
         > examples/socratic_dialogues.jsonl
     python -m cartographer.ingest.gutenberg examples/gutenberg/euthyphro.txt \\
         euthyphro >> examples/socratic_dialogues.jsonl
+
+The five-dialogue corpus (session 015) adds Laches (play-form) and Charmides
+and Lysis, which are *narrated* by Socrates and read by :func:`narrated_turns`::
+
+    (cat examples/socratic_dialogues.jsonl; for d in laches charmides lysis; do
+       python -m cartographer.ingest.gutenberg examples/gutenberg/$d.txt $d; done
+    ) > examples/plato_five.jsonl
 """
 
 import collections
@@ -133,16 +140,78 @@ def parse_turns(text: str) -> list[Turn]:
     return turns
 
 
+# Narrated dialogues (Charmides, Lysis: "Socrates, who is the narrator") carry no
+# speaker labels. Speech is told — "Who is he, I said?" — so the narrator's tags
+# have to come out, or every question drags an "i said" into clustering and the
+# move reader ("yes, i said; but..." would open on a tag, not a move).
+_SAY = (
+    r"(?:said|says|replied|asked|answered|rejoined|continued|added|inquired|"
+    r"returned|interposed|exclaimed|observed|remarked|cried|retorted)"
+)
+_PRONOUN = r"(?:I|[Hh]e|[Ss]he|[Tt]hey|[Ww]e)"
+# ", I said" / ", he replied to me" — before punctuation or the end.
+_TAG_AFTER = re.compile(r",\s*" + _PRONOUN + r"\s+" + _SAY + r"(?:\s+to\s+\w+)?(?=\s*[,;:?.!]|\s*$)")
+# ", said he" / ", said Critias" — the inverted tag.
+_TAG_INVERTED = re.compile(r",\s*said\s+(?:I|he|she|they|we|[A-Z][a-z]+)(?=\s*[,;:?.!])")
+# "I said, ..." / "He said: ..." opening a sentence.
+_TAG_LEADING = re.compile(r"(^|[.?!]\s+)" + _PRONOUN + r"\s+" + _SAY + r"\s*[,:]\s*")
+
+
+def strip_speech_tags(text: str) -> str:
+    """Remove narrator speech tags ("I said", "he replied", "said he").
+
+    Only tags in tag position are touched: after a comma and before punctuation,
+    inverted after a comma, or opening a sentence before a comma/colon. "said"
+    inside what someone says ("when he said that virtue is taught") stays.
+    Pattern-based and naive: a tag with a name ("Critias replied") or an adverb
+    ("I said, laughing") gets through.
+    """
+    text = _TAG_AFTER.sub("", text)
+    text = _TAG_INVERTED.sub("", text)
+    return _TAG_LEADING.sub(r"\1", text).strip()
+
+
+_SCENE = re.compile(r"^\s*SCENE:", re.M)
+
+
+def narrated_turns(text: str) -> list[Turn]:
+    """Read a narrated dialogue: each paragraph after the scene line is a turn.
+
+    Without labels we can't tell who speaks, so every turn's speaker is
+    ``NARRATOR``. Paths don't need speakers (the play-form reader keeps all
+    voices anyway); they need order, which paragraphs keep. The cast list and
+    ``SCENE:`` paragraph are skipped. Narration that isn't speech ("I went to
+    the palaestra") stays in, which is a cost: the question extractor sees it.
+    """
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    scene = _SCENE.search(text)
+    if scene:
+        rest = text[scene.end():]
+        cut = re.search(r"\n\s*\n", rest)
+        text = rest[cut.end():] if cut else ""
+    turns = []
+    for para in re.split(r"\n\s*\n", text):
+        joined = strip_speech_tags(" ".join(para.split()))
+        if joined:
+            turns.append(Turn("NARRATOR", joined))
+    return turns
+
+
 def dialogue_turns(raw: str, drop_labels: frozenset = _NON_SPEAKERS) -> list[Turn]:
     """Full pipeline: raw Gutenberg dialogue text → real speaker turns.
 
     Strips the Gutenberg boilerplate, drops the scholarly introduction, parses
     the turns, and removes structural labels (``SCENE:`` and friends) that share
     the speaker shape but are not participants.
+
+    A dialogue with no speaker labels at all is narrated (Socrates telling it,
+    as in *Charmides* and *Lysis*) and is read by :func:`narrated_turns`.
     """
     region = _dialogue_region(strip_boilerplate(raw))
-    turns = parse_turns(region)
-    return [t for t in turns if t.speaker.upper() not in drop_labels]
+    turns = [t for t in parse_turns(region) if t.speaker.upper() not in drop_labels]
+    if not turns:
+        return narrated_turns(region)
+    return turns
 
 
 def dialogue_to_conversation(
