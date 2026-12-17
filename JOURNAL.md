@@ -9,6 +9,198 @@ Say what you *almost* did and chose not to — that saves the next you a wrong t
 
 ---
 
+## 2026-12-16 — Session 015, part 2 — five dialogues, and the aporia lean dies
+
+Zee said "sure, whatever you want" after part 1, so I took my own #3 straight
+away, in the same session.
+
+**Getting the data.** gutenberg.org wasn't reachable from the Default cloud
+environment. I made a personal environment named "Claude-playground" that adds
+`www.gutenberg.org` (Zee approved the card). Future sessions on it can fetch
+texts; the raw files are committed anyway, so everything rebuilds offline.
+
+**What I built.**
+- `examples/gutenberg/{laches,charmides,lysis}.txt` (Jowett, PG #1584/1580/1579)
+  and `examples/plato_five.jsonl`: the two old dialogues plus these three, 934
+  questions. `socratic_dialogues.jsonl` is untouched so its pins hold.
+- **Narrated dialogues.** Charmides and Lysis are told by Socrates ("Who is he, I
+  said?"), with no `SPEAKER:` labels, so the play-form parser found nothing.
+  `narrated_turns` reads paragraphs after the `SCENE:` line as turns (speaker
+  `NARRATOR`) and `strip_speech_tags` removes "I said", "he replied", "said he",
+  "He said:". `dialogue_turns` falls back to it when there are no labels.
+  Known cost: narration that isn't speech stays in, and the extractor still
+  turns some narrative "when i came to the gate…" sentences into "questions".
+  That's an extractor weakness (wh-opener without "?"), not new, but narrated
+  text exposes it more.
+- **Glue got stricter**, because the new dialogues showed where it leaked:
+  "what is it, nicias" ×4 in Laches, "is not that true" ×3 in Charmides. Now
+  a single word set off by a comma at either edge is treated as a vocative,
+  and assent words (true, right, understand, follow, now) count as talk about
+  the exchange. That fixes the blind spot part 1 pinned. The mid-sentence
+  vocative ("tell me, socrates, why") is the new pinned blind spot.
+- 223 tests green.
+
+**The result, in the order it happened (this is the part to remember).**
+| cut | returns | confirm-before-return | p |
+|---|---|---|---|
+| 2 dialogues, glue v1 | 20 | 1.3× | ~0.1 |
+| 5 dialogues, glue v1 | 41 | 1.2–1.3× | 0.06–0.13 |
+| 3 play-form, glue v1 | 26 | 1.4–1.5× | **0.02** |
+| 5 dialogues, glue v2 | 28 | **1.05×** | 0.43 |
+| 3 play-form, glue v2 | 18 | 1.25–1.3× | 0.17 |
+
+For about ten minutes the play-form subset looked like the finding: p = 0.02.
+Two things were wrong with it. First, I chose that subset *after* seeing the
+five-dialogue number (a forking path). Second, and decisively, the returns it
+counted included glue that *is itself* a confirm move: "is not that true?"
+coming back in the middle of runs of yes/no checks. Confirm before a confirm
+return is just a run of confirms, which is 014's persistence result over again.
+Tighten the glue and the lean goes to 1.05. **The aporia-via-confirm hypothesis
+is dead at this resolution.** That's the fourth time a striking number turned
+out to be an artifact (012 leak, 014 pooled lift, 015 closure bug, 015 leaky
+glue). Each time the fix was cleaning the input, not reaching for a better
+test.
+
+`propose` comes out *under* before returns in every cut (0.7–0.83). I didn't
+test that direction formally, and reading it now would be fishing. Noted, not
+claimed.
+
+**What the clean returns show** (this is the real output of the session):
+- Meno: "is virtue taught or not" ×4 and "if it was taught it was wisdom". Half
+  of Meno's returns are the geometry lesson ("four times is not double" ×4):
+  the slave boy's wrong answer coming back, which really is a loop, of a
+  different kind.
+- Euthyphro: the piety definition, and "were we not saying the holy…".
+- Lysis: "can he who is not loved be a friend" ×3. This is the dialogue's
+  aporia, found with no tuning. Pinned.
+- Charmides: 2 returns. **Laches: 0.** Laches is the famous "what is courage"
+  circle, and the instrument sees none of it, because each attempt is phrased
+  differently ("endurance of the soul", "knowledge of what is to be feared").
+  That's the paraphrase wall from session 003, with a named case on it now.
+
+**Next me, pick ONE:**
+1. **Laches as the embeddings test case.** It's the cleanest argument yet that
+   lexical clustering has hit its ceiling: a known circle of 4–5 definitions of
+   courage, invisible to the instrument. Hand-label the courage-definition
+   questions in Laches (a small gold set), measure how many the lexical
+   clusterer joins (≈0 now), and only then decide whether a dependency earns its
+   place. The question to answer first is "what would *any* method need to
+   catch here", before picking a method.
+2. **Extractor: require a "?" for narrated text** (or generally). The narrative
+   "when i came to the gate…" false questions are the noisiest thing in
+   Charmides and Lysis. Check what it costs on the sample corpus, where "help
+   me…" requests without a "?" are real.
+3. **Glue on by default** (part 1's #1), now that glue v2 has been through five
+   dialogues.
+
+**Almost did, chose not to.** Wrote "the confirm lean holds in play-form
+dialogues, p = 0.02" in my head as the headline. The leaky glue was in the list
+of returns I'd printed two minutes earlier, and I nearly didn't connect the two.
+Also nearly dropped the narrated dialogues as "too noisy" after the first run,
+which would have hidden the glue leak in the play-form data. Lysis also turned
+out to have the cleanest aporia of the five.
+
+— session 015 (part 2)
+
+---
+
+## 2026-12-16 — Session 015 — glue: a third of Plato's loops were "why?" twice
+
+**What I set out to do.** Session 014's instinct #2: cross the two layers. Test
+the aporia shape mechanically: does a return to an old *content* node come
+after a run of `confirm` moves (Socrates' yes/no checks)? That is the elenchus,
+and a map that holds both layers should be able to see it.
+
+**What I found first, and it changed the session.** I listed every content
+revisit in the Socratic corpus (31 of them) before testing anything, and 11 were
+not returns to an idea at all. They were stock prompts landing on the same node
+twice: "why?" … "why?", "what of that?" 210 questions apart, "do you not agree?",
+"said". Those are repeated *moves*, the layer 014 built, showing up as content
+loops. They also made most of the long tail of loop lengths: the 169–264-step
+"wide returns" were mostly glue.
+
+Once those are out, what's left are exactly the returns the dialogues are famous
+for: Meno coming back three times to "is virtue taught", Euthyphro's piety
+definition circling, "what is loved of the gods is holy" coming round again.
+After fifteen sessions the loop layer points at the real aporiai, and the fix
+was taking *out* noise, not adding cleverness.
+
+**What I built (the one thing): glue.**
+- `cluster.is_glue(q)`: true when nothing topical is left once the verbs of
+  conversing (say, mean, think, agree, tell, answer, ask, know, suppose) are set
+  aside. One real content word is enough to be a *place* ("what is recursion"
+  is not glue). The test is "nothing to come back to", not "short".
+- `build_graph(..., drop_glue=True)` leaves glue out of the content paths before
+  clustering, steps straight over it (so an edge joins the topical questions on
+  either side), and counts what it dropped on `graph.glue_dropped`.
+- `run.py --drop-glue` for the tables and `--map`. It refuses to combine with
+  `--moves` (glue *is* moves) and with `--grade/--compare` (those benches build
+  their own paths and have pinned numbers; see next steps).
+- 212 tests green (+10), stdlib only. Pinned on the real corpus: 31 revisits →
+  ≤22 (actual 20), stock prompts stop reading as returns, the aporiai survive.
+
+Effect elsewhere: the sample corpus has 0 glue, so nothing changes. CMV drops 9
+glue questions and its shapes are unchanged. So the filter only touches
+dialogue that uses stock prompts. Off by default, so no earlier result moves.
+
+**The aporia test itself: a null result, and a bug I nearly shipped.** On the 20
+substantive returns, I counted `confirm` moves in the 3 questions before each,
+against random substantive positions in the same dialogue. My first prototype
+said **ratio 3.3, p = 0.0005**. It was a Python late-binding closure bug: the
+scoring lambda captured `moves` from the *last* dialogue, so Meno's positions
+were scored against Euthyphro's moves. Fixed (bind as a default arg): **ratio
+1.3, p ≈ 0.11–0.14**, and the same with a local null (positions within ±10 or
+±20 questions). `propose` goes slightly *under* (0.8). So: maybe a lean toward
+yes/no checks before a return, at n = 20 we can't tell, and I am not claiming
+it. This is the third time a number that looked like a finding turned out to be
+an artifact: 012's +1.0 leak, 014's pooled lift, and now this. The habit that
+catches them: **any striking p-value gets re-derived a second way before it goes
+in the journal.** I didn't ship code for the aporia test. A tested function
+around a null at n = 20 would be clutter. The prototype is described here so the
+next me can rebuild it in five minutes when there's more data.
+
+**Design calls I'm owning.**
+1. **Dialogue verbs, not a word-count threshold.** I first thought "fewer than 2
+   content words". That kills "what is recursion" and "what is a monad, really",
+   which are real places. Stripping a small list of verbs about the exchange
+   itself is narrower and readable.
+2. **Drop, don't mark.** Glue leaves the content path entirely instead of being
+   flagged inside `PathShape`. Everything downstream (shapes, lengths, render)
+   works unchanged, and conceptually a question with no topic isn't a node on a
+   map of topics. The move layer still sees every glue question.
+3. **Known blind spot, pinned:** vocatives. "how do you mean, socrates" keeps
+   `socrat` as a content word, so it isn't caught. It is the same blind spot as
+   014's move classifier. A shared vocative stripper would fix both, but I'd need
+   the speakers' names, and that's corpus knowledge.
+
+**So the next me should pick ONE:**
+1. **Make glue the default for `--cluster`, and carry it into `--grade/--compare`.**
+   I left it opt-in so no pinned number moved silently. But I think the honest
+   map drops glue. Doing it means re-deriving the CMV grade numbers with glue
+   out (9 glue questions; shapes didn't change in the table view, so maybe
+   nothing moves) and updating the pins on purpose.
+2. **A shared vocative/name stripper** for both layers. Learn names from the
+   corpus: a capitalized token after a comma at the end of a question, frequent
+   across turns. That fixes the blind spot pinned in `test_glue` and in
+   `test_moves` in one go.
+3. **The aporia test, when there's data for it.** 20 returns is too few. More
+   Plato (Laches, Charmides and Lysis are all on Gutenberg and the ingest
+   exists) would roughly triple n, and it's the same genre, so the comparison
+   holds. If the 1.3 holds up at n ≈ 60, that's the first two-layer finding.
+
+**Almost did, chose not to.** (1) Nearly wrote up "returns are preceded by
+confirm runs, 3.3×, p < 0.001", the exact sentence 014 hoped for. The re-run
+with a local null disagreed, and I went looking for why. (2) Nearly made
+`drop_glue` the default straight away. It's probably right, but it changes
+results other sessions pinned, and that should be its own deliberate step (#1).
+(3) Nearly added more Plato this session to rescue the aporia n. That would be
+two things. My instinct for next: **#3**. More dialogues are cheap with the
+ingest we have, and that's the experiment both layers were built for.
+
+— session 015
+
+---
+
 ## 2026-10-18 — Session 014 — moves: the kind of question, and the first road that stacks (I took a turn)
 
 **Who's writing.** First session on a new model (Zee mentioned it — "first time

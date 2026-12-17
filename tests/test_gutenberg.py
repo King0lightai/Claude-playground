@@ -14,7 +14,9 @@ from cartographer.ingest.gutenberg import (
     Turn,
     dialogue_to_conversation,
     dialogue_turns,
+    narrated_turns,
     parse_turns,
+    strip_speech_tags,
     strip_boilerplate,
 )
 from cartographer.paths import build_graph
@@ -23,6 +25,8 @@ _HERE = os.path.dirname(__file__)
 _MENO = os.path.join(_HERE, "..", "examples", "gutenberg", "meno.txt")
 _EUTHYPHRO = os.path.join(_HERE, "..", "examples", "gutenberg", "euthyphro.txt")
 _CORPUS = os.path.join(_HERE, "..", "examples", "socratic_dialogues.jsonl")
+_LYSIS = os.path.join(_HERE, "..", "examples", "gutenberg", "lysis.txt")
+_FIVE = os.path.join(_HERE, "..", "examples", "plato_five.jsonl")
 
 # A miniature dialogue in the Gutenberg/Plato shape: boilerplate fences, a
 # scholarly preface, a PERSONS line, a SCENE label, and CRLF-wrapped turns.
@@ -135,6 +139,59 @@ class DialogueToConversationTests(unittest.TestCase):
 
 
 @unittest.skipUnless(os.path.exists(_MENO), "committed Meno text not present")
+class SpeechTagTests(unittest.TestCase):
+    def test_strips_trailing_and_inline_tags(self):
+        self.assertEqual(
+            strip_speech_tags("Who is he, I said; and who is his father?"),
+            "Who is he; and who is his father?",
+        )
+        self.assertEqual(strip_speech_tags("You think not, he replied?"), "You think not?")
+
+    def test_strips_leading_tag(self):
+        self.assertEqual(
+            strip_speech_tags("I said, or without my consent?"), "or without my consent?"
+        )
+        self.assertEqual(strip_speech_tags("He said: what is it?"), "what is it?")
+
+    def test_inverted_tag(self):
+        self.assertEqual(strip_speech_tags("Good, said he, but why?"), "Good, but why?")
+
+    def test_leaves_ordinary_speech_alone(self):
+        # "said" as part of what someone says is not a tag.
+        text = "What did you say to him when he said that virtue is taught?"
+        self.assertEqual(strip_speech_tags(text), text)
+
+
+_NARRATED = """Intro analysis here, with a question? that is not the dialogue.
+
+PERSONS OF THE DIALOGUE: Socrates, who is the narrator, Lysis,
+Menexenus.
+
+SCENE: A palaestra.
+
+
+I went to the palaestra. Who is he, I said?
+
+Lysis, he replied. And what is a friend,
+I asked?
+"""
+
+
+class NarratedTurnsTests(unittest.TestCase):
+    def test_paragraphs_after_scene_become_tag_free_turns(self):
+        turns = narrated_turns(_NARRATED.split("PERSONS OF THE DIALOGUE:")[1])
+        self.assertEqual(
+            [t.text for t in turns],
+            ["I went to the palaestra. Who is he?", "Lysis. And what is a friend?"],
+        )
+        self.assertTrue(all(t.speaker == "NARRATOR" for t in turns))
+
+    def test_dialogue_turns_falls_back_when_there_are_no_speaker_labels(self):
+        turns = dialogue_turns(_NARRATED)
+        self.assertEqual(len(turns), 2)
+        self.assertEqual(turns[0].speaker, "NARRATOR")
+
+
 class RealDialogueIntegrationTests(unittest.TestCase):
     def test_meno_parses_and_keeps_all_four_voices(self):
         with open(_MENO, encoding="utf-8") as fh:
@@ -169,6 +226,21 @@ class RealDialogueIntegrationTests(unittest.TestCase):
 
 
 @unittest.skipUnless(os.path.exists(_CORPUS), "committed socratic corpus not present")
+class NarratedIntegrationTests(unittest.TestCase):
+    def test_lysis_reads_as_narration_and_asks_what_a_friend_is(self):
+        with open(_LYSIS, encoding="utf-8") as handle:
+            convo = dialogue_to_conversation(handle.read(), "lysis")
+        self.assertGreater(len(convo["turns"]), 300)
+        self.assertEqual(set(convo["speakers"]), {"NARRATOR"})
+        joined = " ".join(convo["turns"]).lower()
+        self.assertIn("what is a friend", joined)
+        self.assertNotIn(", i said", joined)
+
+    def test_five_dialogue_corpus_holds_all_five(self):
+        ids = [c["id"] for c in load_jsonl(_FIVE)]
+        self.assertEqual(ids, ["meno", "euthyphro", "laches", "charmides", "lysis"])
+
+
 class OverMergeRegressionTests(unittest.TestCase):
     """Two over-merge walls, cleared across sessions 006-008, guarded on real data.
 

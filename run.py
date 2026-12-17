@@ -229,7 +229,17 @@ def main() -> None:
         "move transitions with lift, and a shuffle test of whether askers stay on "
         "one move. A coarser layer where roads stack across conversations.",
     )
+    parser.add_argument(
+        "--drop-glue",
+        action="store_true",
+        help="leave out questions with no topic at all ('why', 'what of that', "
+        "'do you not agree') before mapping. They are moves, not places: kept "
+        "in, two 'why?'s land on one node and read as a loop when nothing was "
+        "returned to. Works with the tables and --map.",
+    )
     args = parser.parse_args()
+    if args.drop_glue and (args.moves or args.grade is not None or args.compare is not None):
+        parser.error("--drop-glue applies to the content map (tables or --map), not --moves, --grade or --compare")
     if args.moves and (args.map or args.grade is not None or args.compare is not None):
         parser.error("--moves is its own view; it doesn't combine with --map, --grade or --compare yet")
 
@@ -240,7 +250,7 @@ def main() -> None:
         return
 
     if args.map:
-        graph = build_graph(conversations, cluster=args.cluster)
+        graph = build_graph(conversations, cluster=args.cluster, drop_glue=args.drop_glue)
         if graph.clustering is None:
             print(
                 "// note: rendered without --cluster, so every phrasing is its "
@@ -259,7 +269,7 @@ def main() -> None:
         print_grade(conversations, args.grade)
         return
 
-    graph = build_graph(conversations, cluster=args.cluster)
+    graph = build_graph(conversations, cluster=args.cluster, drop_glue=args.drop_glue)
 
     header = (
         f"{graph.path_count} paths · "
@@ -268,6 +278,8 @@ def main() -> None:
     )
     if graph.clustering is not None:
         header += f" · {graph.clustering.merged_node_count} merged nodes"
+    if args.drop_glue:
+        header += f" · {graph.glue_dropped} glue questions left out"
     print(header + "\n")
 
     print("most-asked questions")
